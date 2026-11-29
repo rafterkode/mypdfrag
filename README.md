@@ -8,12 +8,13 @@
 
 [![Test](https://github.com/rafterkode/mypdfrag/actions/workflows/test.yml/badge.svg)](https://github.com/rafterkode/mypdfrag/actions/workflows/test.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey?logo=linux&logoColor=black)](https://www.linux.org/)
 [![GitHub last commit](https://img.shields.io/github/last-commit/rafterkode/mypdfrag)](https://github.com/rafterkode/mypdfrag/commits/main)
 
 A lightweight Retrieval-Augmented Generation (RAG) application for querying PDF documents using locally hosted language models.
 
-[Features](#features) · [Architecture](#architecture) · [Installation](#installation) · [Usage](#usage)
+[Features](#features) · [Architecture](#architecture) · [Installation](#installation) · [Usage](#usage) · [API Reference](#api-reference)
 
 </div>
 
@@ -42,6 +43,7 @@ It transforms PDF documents into a searchable knowledge base and uses locally ho
 | Source References | Return document names and corresponding page numbers |
 | REST API | Access the application through FastAPI |
 | Persistent Storage | Store document embeddings in ChromaDB |
+| Containerized Setup | Run both the API and Ollama seamlessly via Docker Compose |
 
 ## Commercial Version
 
@@ -67,6 +69,7 @@ mypdfrag uses a straightforward Retrieval-Augmented Generation pipeline.
 | PDF Extraction | PyMuPDF |
 | Vector Database | ChromaDB |
 | API Framework | FastAPI |
+| Containerization | Docker & Docker Compose |
 
 ### RAG Pipeline
 
@@ -80,7 +83,7 @@ mypdfrag uses a straightforward Retrieval-Augmented Generation pipeline.
   Text Extraction (PyMuPDF)
        │
        ▼
-  Text Chunking
+  Semantic-Aware Chunking
        │
        ▼
   Embeddings (EmbeddingGemma)
@@ -115,11 +118,11 @@ mypdfrag uses a straightforward Retrieval-Augmented Generation pipeline.
 
 ### Main Components
 
-- **Ingestion:** Extracts, chunks, and indexes PDF content.
-- **Embeddings:** Converts text into vector representations.
-- **Retrieval:** Finds relevant document chunks using semantic similarity.
-- **Generation:** Uses retrieved context to generate answers.
-- **API:** Exposes the application through a local REST API.
+- **Core (`app/core/`):** Centralized application settings and `.env` configuration loader.
+- **Ingestion (`app/ingestion/`):** Extracts structured text blocks from PDFs, chunks content along paragraph and sentence boundaries, and indexes vectors in ChromaDB.
+- **Retrieval (`app/retrieval/`):** Generates embeddings via Ollama and manages persistent ChromaDB vector storage.
+- **Services (`app/services/`):** Handles Ollama model communications and orchestrates the end-to-end RAG pipeline.
+- **API (`app/api/`):** Exposes health checks, document listings, and question-answering endpoints through FastAPI.
 
 ---
 
@@ -133,21 +136,59 @@ Designed to run on relatively modest hardware.
 |:--|:--|
 | CPU | 4–8 cores |
 | RAM | 8 GB |
-| GPU | Not required |
-| Operating System | Linux (Ubuntu / Debian) |
+| GPU | Not required (optional NVIDIA GPU supported via Docker) |
+| Operating System | Linux (Ubuntu / Debian) / Docker-compatible OS |
 
 ### Software
 
-- Python 3.10+
-- pip
-- Python venv
-- Ollama
+- **Option A (Docker):** Docker & Docker Compose (v2)
+- **Option B (Local):** Python 3.10+, pip, Python venv, and Ollama
 
 ---
 
 ## Installation
 
-### 1. Install Ollama
+### Option A: Using Docker (Recommended)
+
+Docker Compose automatically sets up the FastAPI server, the Ollama runtime, persistent storage volumes, and downloads the required models (`qwen2.5:1.5b` and `embeddinggemma:300m-qat-q4_0`) on first startup.
+
+#### 1. Clone the Repository & Configure Environment
+
+```bash
+git clone https://github.com/rafterkode/mypdfrag.git
+cd mypdfrag
+cp .env.example .env
+```
+
+#### 2. Start the Services
+
+**Standard mode (CPU — Default):**
+
+```bash
+docker compose up -d --build
+```
+
+**GPU mode (NVIDIA GPU with NVIDIA Container Toolkit installed):**
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+```
+
+> **Note:** On the first run, the `ollama-init` container automatically pulls the configured LLM and embedding models into a persistent Docker volume. Subsequent restarts are instantaneous.
+
+#### 3. Verify Running Containers
+
+```bash
+docker compose ps
+```
+
+The API is accessible at `http://localhost:8000` (Swagger UI at `http://localhost:8000/docs`).
+
+---
+
+### Option B: Manual Local Installation
+
+#### 1. Install Ollama
 
 ```bash
 curl -fsSL https://ollama.com/install.sh | sh
@@ -160,23 +201,14 @@ ollama --version
 systemctl status ollama
 ```
 
-### 2. Download the Models
-
-**Language model:**
+#### 2. Download the Models
 
 ```bash
 ollama pull qwen2.5:1.5b
-```
-
-**Embedding model:**
-
-```bash
 ollama pull embeddinggemma:300m-qat-q4_0
 ```
 
-Both models are downloaded and executed locally through Ollama.
-
-### 3. Configure Ollama for Limited Resources
+#### 3. Configure Ollama for Limited Resources
 
 Create a systemd override:
 
@@ -201,97 +233,31 @@ sudo systemctl daemon-reload
 sudo systemctl restart ollama
 ```
 
-This configuration prioritizes sequential model execution to reduce memory consumption.
-
-### 4. Clone the Repository
+#### 4. Clone the Repository & Set Up Python Environment
 
 ```bash
 git clone https://github.com/rafterkode/mypdfrag.git
 cd mypdfrag
-```
+cp .env.example .env
 
-### 5. Create a Virtual Environment
-
-```bash
 python3 -m venv venv
 source venv/bin/activate
-```
-
-### 6. Install Dependencies
-
-```bash
 pip install -r requirements.txt
 ```
 
-**Main Python dependencies:**
+Start the local FastAPI server:
 
-```text
-fastapi
-uvicorn
-chromadb
-pymupdf
-requests
+```bash
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
----
-
-## Project Structure
-
-```text
-mypdfrag/
-│
-├── documents/
-│   └── document1.pdf
-│
-├── database/
-│   └── ChromaDB vector database
-│
-├── app/
-│   ├── ingest.py
-│   └── api.py
-│
-├── tests/
-├── requirements.txt
-├── .env.example
-├── README.md
-└── .gitignore
-```
-
-| Path | Description |
-|:--|:--|
-| `documents/` | PDF documents to be indexed |
-| `database/` | Persistent ChromaDB storage |
-| `app/ingest.py` | PDF extraction, chunking, and indexing |
-| `app/api.py` | Search and answer generation API |
-| `tests/` | Automated tests |
-| `requirements.txt` | Python dependencies |
-
-
-Core Configuration and Retrieval
-app/core/config.py: Centralizes application settings, including Ollama models, database paths, retrieval parameters, timeouts, and generation options. Supports environment-based configuration through .env.
-app/retrieval/vector_store.py: Initializes and manages the persistent ChromaDB connection and provides access to the document collection.
-app/retrieval/embeddings.py: Handles text embedding generation through the Ollama API, providing a shared embedding function for document indexing and semantic search.
-PDF Ingestion
-app/ingestion/pdf.py: Extracts text from PDF documents and splits it into configurable chunks while preserving page numbers and source filenames. Includes basic PDF validation and password protection checks.
-app/ingestion/pipeline.py: Orchestrates document indexing by generating embeddings, storing chunks and metadata in ChromaDB, and removing obsolete chunks when a document is updated.
-PDF Extraction and Semantic-Aware Chunking
-app/ingestion/pdf.py: Extracts structured text blocks from PDF pages and groups them into overlapping chunks using paragraph and sentence boundaries. Preserves document source information and page numbers while handling oversized sentences.
-app/services/ollama.py
-	
-
-Nouveau service centralisant les communications avec Ollama : génération, chat, disponibilité du serveur et récupération des modèles.
-
-app/services/rag.py
-	
-
-Nouveau service orchestrant la recherche sémantique, la construction du contexte documentaire et la génération des réponses avec les sources.
 ---
 
 ## Usage
 
 ### 1. Add PDF Documents
 
-Place your PDF files inside:
+Place your `.pdf` files inside the `documents/` directory:
 
 ```text
 documents/
@@ -303,81 +269,73 @@ PDF files containing selectable text can be processed directly.
 
 ### 2. Index Documents
 
-From the project root directory:
+Run the ingestion pipeline to extract text, generate embeddings, and store vectors in ChromaDB (`database/`).
+
+**With Docker:**
 
 ```bash
-python app/ingest.py
+docker compose exec api python -m app.ingestion.pipeline
 ```
 
-The ingestion process:
+**With local Python environment:**
 
-1. Reads PDF documents.
-2. Extracts text using PyMuPDF.
-3. Splits extracted text into chunks.
-4. Generates embeddings using Ollama.
-5. Stores vectors and associated metadata in ChromaDB.
+```bash
+python -m app.ingestion.pipeline
+```
+
+*(You can also index a single specific file by passing its path: `python -m app.ingestion.pipeline documents/user_manual_coffee.pdf`.)*
 
 Indexing only needs to be performed when documents are added or modified.
 
-### 3. Start the API
+### 3. Query Your Documents
+
+Once indexed, you can immediately ask questions about your documents in two ways:
+
+#### Option 1: Interactive Web UI (Swagger)
+1. Open **`http://localhost:8000/docs`** in your browser.
+2. Expand **`POST /api/ask`** and click **Try it out**.
+3. Enter your question in the request body and click **Execute**.
+
+#### Option 2: Command Line (`curl`)
 
 ```bash
-uvicorn app.api:app --host 127.0.0.1 --port 8181
-```
-
-The API is now available locally.
-
-| Resource | URL |
-|:--|:--|
-| API | http://127.0.0.1:8181 |
-| Interactive documentation | http://127.0.0.1:8181/docs |
-
----
-
-## Querying Documents
-
-### API Endpoint
-
-```http
-POST /ask
-```
-
-### Example Request
-
-Set the question as an environment variable:
-
-```bash
-QUESTION="What are the key points of the document?"
-```
-
-Send the request:
-
-```bash
-curl -X POST http://127.0.0.1:8181/ask \
-  -H "Content-Type: application/json" \
-  -d "$(jq -n --arg question "$QUESTION" '{question: $question}')"
-```
-
-Alternatively, send the question directly:
-
-```bash
-curl -X POST http://127.0.0.1:8181/ask \
+curl -X POST http://localhost:8000/api/ask \
   -H "Content-Type: application/json" \
   -d '{
-    "question": "What are the key points of the document?"
+    "question": "How do I descale the coffee machine?"
   }'
 ```
 
-### Response
+**Example Response:**
 
-The API returns:
+```json
+{
+  "question": "How do I descale the coffee machine?",
+  "answer": "To descale the coffee machine, follow the descaling program instructions using warm water and cleaning tablets.",
+  "sources": [
+    {
+      "source": "user_manual_coffee.pdf",
+      "page": 2
+    }
+  ]
+}
+```
 
-- The original question.
-- The generated answer.
-- The source documents used to generate the answer.
-- The corresponding page numbers.
+### 4. Update or Add New Documents Later
 
-Answers are generated using document chunks retrieved from the vector database.
+1. Drop new or updated `.pdf` files into `documents/`.
+2. Re-run the indexing command (`docker compose exec api python -m app.ingestion.pipeline`). Obsolete chunks from modified files are automatically replaced.
+
+---
+
+## API Reference
+
+| Method | Endpoint | Description |
+|:--|:--|:--|
+| `GET` | `/api/health` | Check API, ChromaDB, and Ollama server status |
+| `GET` | `/api/models` | List available Ollama models |
+| `GET` | `/api/documents` | List currently indexed PDF documents |
+| `POST` | `/api/ask` | Ask a question and receive a grounded answer with sources |
 
 ---
 
@@ -387,38 +345,16 @@ mypdfrag is designed to operate on machines with limited hardware resources and 
 
 ### Resource Optimization
 
-The following principles help limit resource consumption:
-
-- Small language model.
-- Separate embedding and generation models.
-- One loaded model at a time.
+- Small language model (`qwen2.5:1.5b`).
+- Dedicated lightweight embedding model (`embeddinggemma:300m-qat-q4_0`).
+- Sequential model loading (`OLLAMA_MAX_LOADED_MODELS=1`).
 - Context length limited to 2,048 tokens.
-- Single parallel request.
-- Model unloading after use.
+- Single parallel request (`OLLAMA_NUM_PARALLEL=1`).
 
-Actual performance depends on CPU capabilities, document size, retrieved context, and database volume.
+### Running Automated Tests
 
-### Debugging & Performance Monitoring
-
-Performance measurements are available in `app/api.py` through the `DEBUG` configuration variable.
-
-Enable diagnostic output:
-
-```python
-DEBUG = True
-```
-
-This displays execution times for:
-
-- Embedding generation.
-- ChromaDB retrieval.
-- Text generation.
-- Total response time.
-
-Disable diagnostic output:
-
-```python
-DEBUG = False
+```bash
+pytest
 ```
 
 ---
@@ -429,26 +365,19 @@ mypdfrag is currently a lightweight Retrieval-Augmented Generation proof of conc
 
 Known limitations:
 
-- Text generation is relatively slow because inference runs entirely on the CPU.
-- Broad questions requiring comprehensive document summaries may exceed the capabilities of the current retrieval strategy.
-- The number of retrieved chunks is currently fixed at 3.
-- Long answers may require a higher generation token limit.
-- Answer quality depends on the relevance and coverage of retrieved document chunks.
-- No conversation history.
+- Text generation speed depends on hardware capabilities when running entirely on CPU.
+- Broad questions requiring comprehensive document summaries may exceed the capabilities of the current chunk retrieval strategy.
+- Scanned/image-only PDFs are not supported without prior OCR preprocessing.
+- No multi-turn conversation history.
 
 ---
 
 ## Privacy & Security
 
-mypdfrag follows a local-first approach.
+mypdfrag follows a local-first approach:
 
-- Documents are processed locally.
-- Embeddings are generated locally.
-- User queries are processed locally.
-- No external LLM API is required after downloading the models and installing dependencies.
-- The FastAPI server listens on `127.0.0.1` by default, limiting exposure to the local machine.
-
-This architecture provides greater control over document processing and avoids sending document content to external LLM providers.
+- Documents, embeddings, and queries are processed entirely locally.
+- No external LLM API or cloud service is contacted once models and dependencies are installed.
 
 ---
 

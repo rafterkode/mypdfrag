@@ -1,6 +1,8 @@
 import hashlib
+import sys
 from pathlib import Path
 
+from app.core.config import settings
 from app.ingestion.pdf import extract_chunks
 from app.retrieval.embeddings import generate_embedding
 from app.retrieval.vector_store import collection
@@ -79,3 +81,35 @@ def index_pdf(pdf_path: str | Path) -> int:
     print(f"Indexing completed: {pdf_path.name} ({len(document_chunks)} chunks)")
 
     return len(document_chunks)
+
+
+def index_directory(directory_path: str | Path | None = None) -> None:
+    """Index all PDF documents found in the target directory."""
+    target_dir = Path(directory_path or settings.documents_path).resolve()
+
+    if not target_dir.exists() or not target_dir.is_dir():
+        raise FileNotFoundError(f"Documents directory not found: {target_dir}")
+
+    pdf_files = sorted(target_dir.glob("*.pdf"))
+
+    if not pdf_files:
+        print(f"No PDF files found in: {target_dir}")
+        return
+
+    print(f"Found {len(pdf_files)} PDF file(s) in {target_dir}...")
+    for pdf_file in pdf_files:
+        try:
+            index_pdf(pdf_file)
+        except Exception as exc:
+            print(f"Failed to index {pdf_file.name}: {exc}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        target = Path(sys.argv[1])
+        if target.is_dir():
+            index_directory(target)
+        else:
+            index_pdf(target)
+    else:
+        index_directory()

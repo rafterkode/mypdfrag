@@ -1,10 +1,12 @@
 import logging
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.schemas import (
     AskRequest,
     AskResponse,
+    DocumentInfo,
     DocumentsResponse,
     HealthResponse,
     ModelsResponse,
@@ -52,7 +54,7 @@ def ask_question(request: AskRequest) -> AskResponse:
             temperature=request.temperature,
         )
 
-        return AskResponse(**result)
+        return AskResponse.model_validate(result)
 
     except ValueError as exc:
         raise HTTPException(
@@ -113,28 +115,35 @@ def list_documents() -> DocumentsResponse:
     try:
         records = collection.get(include=["metadatas"])
 
-        documents = {}
+        documents: dict[str, dict[str, Any]] = {}
 
         for metadata in records.get("metadatas") or []:
             if not metadata:
                 continue
 
-            document_id = metadata.get("document_id")
-            source = metadata.get("source", "Unknown")
+            document_id_raw = metadata.get("document_id")
+            document_id = str(document_id_raw) if document_id_raw is not None else None
+            source = str(metadata.get("source", "Unknown"))
             identifier = document_id or source
 
             if identifier not in documents:
+                source_path_raw = metadata.get("source_path")
+                content_hash_raw = metadata.get("content_hash")
                 documents[identifier] = {
                     "document_id": document_id,
                     "source": source,
-                    "source_path": metadata.get("source_path"),
-                    "content_hash": metadata.get("content_hash"),
+                    "source_path": (
+                        str(source_path_raw) if source_path_raw is not None else None
+                    ),
+                    "content_hash": (
+                        str(content_hash_raw) if content_hash_raw is not None else None
+                    ),
                     "chunks": 0,
                 }
 
             documents[identifier]["chunks"] += 1
 
-        document_list = list(documents.values())
+        document_list = [DocumentInfo(**doc) for doc in documents.values()]
 
         return DocumentsResponse(
             documents=document_list,

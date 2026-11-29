@@ -1,0 +1,38 @@
+# Version control & CI/CD
+.git
+.github
+.gitignore
+
+# Python virtual environments
+.venv
+venv
+env/
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Environment variables & secrets (managed at runtime via Docker Compose)
+.env
+.env.*
+!.env.example
+
+# Development, testing & legacy files
+tests/
+legacy/
+requirements-dev.txt
+.pre-commit-config.yaml
+
+# Documentation & media assets
+README.md
+LICENSE
+assets/
+
+# Local vector database & user documents (mounted via volumes instead)
+database/
+documents/*
+!documents/.gitkeep

@@ -1,4 +1,5 @@
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -16,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage application startup and shutdown."""
 
     logger.info("Starting application")
@@ -49,7 +50,7 @@ app.include_router(
 
 
 @app.get("/", tags=["General"])
-def root():
+def root() -> dict[str, str]:
     """Return basic API information."""
 
     return {
